@@ -1,3 +1,5 @@
+// Only the static Pages build runs without the Node room service.
+export const standalone = import.meta.env.MODE === 'pages';
 export const get = id => document.getElementById(id);
 export const endpoint = path => new URL('./api/' + path, location.href);
 

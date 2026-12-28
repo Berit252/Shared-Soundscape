@@ -2,7 +2,13 @@
 
 A shared sound tower built from Shanghai field recordings and cement tile patterns. Participants can add a sound from their own devices, listen together and share an interactive 3D carrier.
 
-## Start a session
+## GitHub Pages
+
+[Play solo in your browser](https://berit252.github.io/Shared-Soundscape/). The main QR code opens a fresh tower on a second device. Choose **Save & share**, assemble the tower, then use **Share** to copy a link containing its block order and library sounds. Personal recordings and names stay in the current tab and disappear on reload. To collaborate in real time, start the room server below.
+
+The [Pages workflow](.github/workflows/pages.yml) runs the tests and publishes the output of `npm run build:pages` on pushes to `main`. In the repository's Pages settings, select **GitHub Actions** as the source. To check the static build locally, run `npm run build:pages` followed by `npx playwright test tests/pages.spec.js` with Playwright Chromium installed.
+
+## Start a shared session
 
 Use Node.js 22.12 or later and a browser with Web Audio and WebGL 2. On Windows, double-click **Start Area Sound Collector.cmd**. The launcher builds the project, starts the local server and opens the main screen. Leave the terminal open during the session. For a fresh checkout or a terminal launch, run these commands from this folder.
 
@@ -29,4 +35,3 @@ Run `npm test` for tower, audio, room concurrency, persistence and snapshot test
 ## Credits
 
 See [field recordings](public/field/CREDITS.md), [library sounds](public/presets/CREDITS.md), [tile studies](FIELDNOTES.md) and [font license](public/fonts/OFL.txt).
-# Shared-Soundscape

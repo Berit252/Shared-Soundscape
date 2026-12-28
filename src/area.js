@@ -2,14 +2,16 @@ import qrcode from 'qrcode-generator';
 import { FieldAudio } from './field-audio.js';
 import { Contributor } from './contribute.js';
 import { CAPACITY, CODE, TOKEN, pad, soundName, soundTile } from './area-model.js';
-import { get, link, node, endpoint, request } from './area-client.js';
+import { get, link, node, endpoint, request, standalone } from './area-client.js';
+import { packCarrier, unpackCarrier } from './standalone.js';
 import './style.css';
 import './carrier.css';
 import './area.css';
 
 const params = new URLSearchParams(location.search);
 const shared = params.has('share');
-const guest = !shared && params.has('join');
+const guest = !standalone && !shared && params.has('join');
+const siteUrl = new URL(location.pathname, location.href).href;
 const audio = new FieldAudio();
 const sheet = get('sheet');
 const content = get('sheet-content');
@@ -54,6 +56,12 @@ function action(text, click, kind = 'pill primary') {
 
 function paragraph(text) { content.append(node('p', text)); }
 
+function lastCarrier() {
+  if (!room.latest) return;
+  if (standalone) action('Share last arrangement', showShare, 'quiet');
+  else action('View last saved carrier ↗', () => { location.href = link('share', room.latest); }, 'quiet');
+}
+
 function showLink(url, label) {
   const box = node('div', '', 'code-image big');
   qr(url, box);
@@ -84,6 +92,13 @@ function showLink(url, label) {
 }
 
 function showInvite() {
+  if (standalone) {
+    show('Play on another device');
+    paragraph('Scan to start a separate tower. Use Save & share to send your arrangement.');
+    showLink(siteUrl, 'Site link');
+    action('Start a new tower', newRoom, 'quiet');
+    return;
+  }
   show('Room ' + room.code);
   paragraph('Join on the same Wi-Fi. Scan the code or open the link on your phone.');
   showLink(link('join', room.code, room.lan), 'Room link');
@@ -92,9 +107,10 @@ function showInvite() {
 }
 
 function newRoom() {
-  show('Start a new room?');
-  paragraph('Keep this room link to return to the tower. Your contributions will stay here.');
-  action('Start new room', () => { location.href = location.pathname; });
+  show(standalone ? 'Start a new tower?' : 'Start a new room?');
+  paragraph(standalone ? 'This will clear the current tower and its recordings from this tab.'
+    : 'Keep this room link to return to the tower. Your contributions will stay here.');
+  action(standalone ? 'Start new tower' : 'Start new room', () => { location.href = location.pathname; });
   action('Back', showInvite, 'quiet');
 }
 
@@ -129,7 +145,8 @@ function joinByCode() {
 function showGuide() {
   show('How to play');
   for (const [title, text] of [
-    ['01  /  Join', 'Scan the code on the main screen using a phone on the same Wi-Fi.'],
+    standalone ? ['01  /  Solo', 'Build your own tower in this tab. The QR code opens a new tower on another device.']
+      : ['01  /  Join', 'Scan the code on the main screen using a phone on the same Wi-Fi.'],
     ['02  /  Choose', 'Preview a library sound or choose your own recording. Clips last up to 15 seconds.'],
     ['03  /  Contribute', 'Send your clip to an open block. On the main screen, drag a cube onto a block to choose its position.'],
     ['04  /  Save & share', 'Assemble a copy of the tower. Drag to turn, scroll or pinch to zoom and tap blocks to listen.']
@@ -153,8 +170,9 @@ function showActivity(inCarrier = false) {
     row.append(num, node('span', soundName(sound)), node('small', '▷'));
   }
   if (inCarrier) return;
-  if (room.latest) action('View last saved carrier ↗', () => { location.href = link('share', room.latest); }, 'quiet');
-  action('Room ' + room.code + ' · Invite', showInvite, 'quiet');
+  lastCarrier();
+  if (standalone) action('Start a new tower', newRoom, 'quiet');
+  else action('Room ' + room.code + ' · Invite', showInvite, 'quiet');
 }
 
 function assemble() {
@@ -164,18 +182,21 @@ function assemble() {
   stage.assemble(order);
 }
 
+const shareNote = 'The link keeps the block order and library sounds. Personal recordings and names stay in this tab and disappear on reload.';
+
 function showShare() {
   show('Share this carrier');
-  paragraph('Open this saved 3D sound carrier on a device that can reach the server. The live room can keep changing.');
+  paragraph(standalone ? shareNote : 'Open this saved 3D sound carrier on a device that can reach the server. The live room can keep changing.');
   showLink(link('share', savedKey, room.lan), 'Saved carrier link');
 }
 
 function confirmSave() {
   show('Save & share');
   const count = room.sounds.length;
-  paragraph('Assemble all 54 blocks into an interactive 3D sound carrier. This copy includes ' +
-    count + (count === 1 ? ' contribution.' : ' contributions.'));
-  paragraph('Anyone with the saved link can turn the carrier and listen while the server is available.');
+  const included = standalone ? room.sounds.filter(sound => sound.file).length : count;
+  paragraph('Assemble all 54 blocks into an interactive 3D sound carrier. The link includes ' +
+    included + (included === 1 ? ' contribution.' : ' contributions.'));
+  paragraph(standalone ? shareNote : 'Anyone with the saved link can turn the carrier and listen while the server is available.');
   const button = action('Save & assemble', async () => {
     saving = sheet.inert = button.disabled = true;
     button.textContent = 'Saving…';
@@ -183,8 +204,9 @@ function confirmSave() {
     try {
       savedSounds = room.sounds;
       order = stage.order();
-      const result = await request('rooms/' + room.code + '/share', { order, count });
-      savedKey = result.key;
+      savedKey = standalone ? packCarrier(order, savedSounds)
+        : (await request('rooms/' + room.code + '/share', { order, count })).key;
+      if (standalone) room.latest = savedKey;
       sheet.close();
       assemble();
     } catch (e) {
@@ -200,7 +222,7 @@ function confirmSave() {
       stage.sync(room.sounds, true);
     }
   });
-  if (room.latest) action('View last saved carrier ↗', () => { location.href = link('share', room.latest); }, 'quiet');
+  lastCarrier();
 }
 
 function choose(preset, block) {
@@ -208,6 +230,12 @@ function choose(preset, block) {
   stage?.desk.clearPreview();
   if (room.sounds.length === CAPACITY) {
     show('Tower full', !guest);
+    if (standalone) {
+      paragraph('Every block has a contribution. Share this arrangement or start a new tower.');
+      action('Save & share', confirmSave);
+      action('Start a new tower', newRoom, 'quiet');
+      return;
+    }
     paragraph('Every block has a contribution. Save this tower or start a new room on the main screen.');
     action('View tower', () => { location.href = link('room', room.code); });
     return;
@@ -285,20 +313,31 @@ async function launch() {
   let result;
   if (shared) {
     savedKey = params.get('share');
-    if (!TOKEN.test(savedKey)) throw Error('Invalid carrier link');
-    result = await request('shared/' + savedKey);
+    if (standalone) result = unpackCarrier(savedKey);
+    else {
+      if (!TOKEN.test(savedKey)) throw Error('Invalid carrier link');
+      result = await request('shared/' + savedKey);
+    }
     order = result.order;
     savedSounds = result.sounds;
     document.body.classList.add('snapshot');
     get('carrier-back').querySelector('span').textContent = 'Tower';
   } else {
-    const code = params.get(guest ? 'join' : 'room')?.toUpperCase();
-    if (code != null && !CODE.test(code)) throw Error('Invalid room code');
-    result = code ? await request('rooms/' + code) : await request('rooms', {});
-    if (!code) history.replaceState(null, '', link('room', result.code));
-    room.code = result.code;
+    if (standalone) {
+      result = { sounds: [] };
+      get('connection').textContent = 'Solo';
+      get('activity').setAttribute('aria-label', 'Tower contributions');
+      get('invite-title').textContent = 'Scan to play';
+      get('invite-detail').textContent = 'Share site';
+    } else {
+      const code = params.get(guest ? 'join' : 'room')?.toUpperCase();
+      if (code != null && !CODE.test(code)) throw Error('Invalid room code');
+      result = code ? await request('rooms/' + code) : await request('rooms', {});
+      if (!code) history.replaceState(null, '', link('room', result.code));
+      room.code = result.code;
+      get('room').textContent = room.code;
+    }
     picker = new Contributor(audio, room, guest, sent);
-    get('room').textContent = room.code;
   }
   room.lan = result.lan;
   if (guest) {
@@ -309,7 +348,7 @@ async function launch() {
   } else {
     const { startStage } = await import('./area-stage.js');
     get('live-ui').hidden = false;
-    if (!shared) qr(link('join', room.code, room.lan), get('mini-qr'));
+    if (!shared) qr(standalone ? siteUrl : link('join', room.code, room.lan), get('mini-qr'));
     stage = startStage(audio, choose, onReturn, shared);
     receive(result, false);
     if (shared) {
@@ -318,7 +357,7 @@ async function launch() {
     }
     ready();
   }
-  if (!shared) {
+  if (!shared && !standalone) {
     connect();
     window.addEventListener('pagehide', () => stream.close());
     window.addEventListener('pageshow', e => { if (e.persisted) connect(); });
@@ -356,6 +395,6 @@ launch().catch(error => {
   show('Unable to open', false);
   paragraph(error.message);
   action('Try again', () => location.reload());
-  action('Join a room', joinByCode, 'quiet');
+  if (!standalone) action('Join a room', joinByCode, 'quiet');
   action('Open main screen', () => { location.href = location.pathname; }, 'quiet');
 });

@@ -1,4 +1,4 @@
-name: Deploy Sonic Identity to GitHub Pages
+name: Deploy Shared Soundscape to GitHub Pages
 
 on:
   push:
@@ -25,7 +25,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm test
+      - run: npm run build:pages
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist

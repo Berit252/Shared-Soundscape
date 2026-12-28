@@ -24,7 +24,7 @@ export function soundTile(sound) {
   if (sound.file) return PRESETS.find(p => p.file === sound.file);
   const tile = sound.block;
   return {
-    file: 'recording-' + sound.takeId, tile, label: sound.label,
+    file: 'recording-' + (sound.takeId ?? tile), tile, label: sound.label,
     color: [VOICE_COLOR, '#e9bb77', '#ab99ef', '#76d7c8'][tile % 4]
   };
 }

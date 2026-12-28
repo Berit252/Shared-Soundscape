@@ -3,7 +3,8 @@ import { Microphone } from './microphone.js';
 import { MAX_AUDIO_SECONDS } from './audio-analysis.js';
 import { drawRepeat, tileDesign } from './tile-patterns.js';
 import { RATE, CAPACITY, pad } from './area-model.js';
-import { get, link, node, request } from './area-client.js';
+import { get, link, node, request, standalone } from './area-client.js';
+import { addLocalSound } from './standalone.js';
 
 function stamp(preset) {
   const canvas = document.createElement('canvas');
@@ -63,8 +64,9 @@ export class Contributor {
     this.sent = sent;
     this.dialog = get('choose');
     this.job = 0;
-    get('pick-room').textContent = 'Shanghai  /  Room ' + room.code;
-    get('open-stage').href = link('room', room.code);
+    get('pick-room').textContent = standalone ? 'Shanghai  /  Solo' : 'Shanghai  /  Room ' + room.code;
+    if (standalone) get('consent').textContent = 'Recordings and names stay in this tab and disappear on reload.';
+    if (guest) get('open-stage').href = link('room', room.code);
     get('open-stage').hidden = !guest;
     this.dialog.querySelector('[data-close]').hidden = guest;
     this.buttons = PRESETS.map((preset, i) => {
@@ -260,12 +262,19 @@ export class Contributor {
     get('warning').textContent = '';
     try {
       const data = { id: this.id, block: this.block, author: get('author').value.trim() };
-      if (this.preset) data.file = this.preset.file;
-      else {
-        data.label = this.title();
-        data.pcm = await encode(this.clip);
+      let result;
+      if (standalone) {
+        result = addLocalSound(this.room.sounds, {
+          ...data, preset: this.preset, clip: this.clip, label: this.title()
+        });
+      } else {
+        if (this.preset) data.file = this.preset.file;
+        else {
+          data.label = this.title();
+          data.pcm = await encode(this.clip);
+        }
+        result = await request('rooms/' + this.room.code + '/sounds', data);
       }
-      const result = await request('rooms/' + this.room.code + '/sounds', data);
       this.dialog.close();
       this.sent(result);
     } catch (e) {
